@@ -27,7 +27,7 @@
 # Example .bashrc usage:
 #
 #   export WSL_BOOTSTRAP_VAULT_MOUNT=/mnt/p
-#   export WSL_BOOTSTRAP_PROJECT_CMD=~/work/my-pipeline/scripts/wsl_bootstrap.sh
+#   export WSL_BOOTSTRAP_PROJECT_CMD=~/work/devops-toolbox/wsl/run-boot-hooks.sh   # runs ~/.config/wsl-bootstrap/boot.d/*
 #   export WSL_BOOTSTRAP_LOG_HINT="~/.local/state/wsl-bootstrap.log"
 #   source ~/work/devops-toolbox/wsl/bashrc-snippet.sh
 #   alias wsl-up='rm -rf /tmp/.wsl-bootstrap.lock; unset WSL_BOOTSTRAP_FIRED; eval "$WSL_BOOTSTRAP_PROJECT_CMD" &'

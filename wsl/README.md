@@ -130,21 +130,26 @@ After mounting, pCloud files are at `/mnt/p/`. Useful for cross-workspace data p
 
 ## WSL pipeline bootstrap pattern
 
-For projects that need "open WSL → mount vault → wait for Docker → start project pipeline + post-tasks unattended," combine three pieces from this folder:
+For machines that need "open WSL → mount vault → start background services and post-tasks unattended," combine these pieces from this folder:
 
 | Piece | Role |
 |---|---|
 | `fstab-pcloud.recipe.md` | One-line `/etc/fstab` entry — mounts the vault at WSL boot |
 | [`wait-for-docker.sh`](wait-for-docker.sh) | Polls `docker info` with timeout — for projects that need Docker before they can start |
-| [`bashrc-snippet.sh`](bashrc-snippet.sh) | Source from `~/.bashrc` — handles mount fallback + lock'd background invocation of a project-specific bootstrap command |
+| [`bashrc-snippet.sh`](bashrc-snippet.sh) | Source from `~/.bashrc` — handles mount fallback + lock'd background invocation of a bootstrap command |
+| [`run-boot-hooks.sh`](run-boot-hooks.sh) | The bootstrap command: runs every executable in `~/.config/wsl-bootstrap/boot.d/` once, in name order, with a per-hook timeout and an ALERT line on failure |
 
 `bashrc-snippet.sh` is parameterized via env vars (`WSL_BOOTSTRAP_VAULT_MOUNT`, `WSL_BOOTSTRAP_PROJECT_CMD`, etc.) so any project can plug in. See the snippet header for the full env-var contract and an example `~/.bashrc` block.
 
-**Reference implementation:** [`kafka-streams-learning/scripts/wsl_bootstrap.sh`](https://github.com/ddeer1109/kafka-streams-learning) — a thin project-specific orchestrator that calls `wait-for-docker.sh` from this folder, then starts its own pipeline. The bashrc snippet wires the two together: mount → fork project bootstrap in background → user gets a usable shell immediately while Kafka and digest spin up in the background.
+Point `WSL_BOOTSTRAP_PROJECT_CMD` at `run-boot-hooks.sh` and give each project one or more hooks in `boot.d/`. A hook returns quickly; a service that needs Docker starts itself in the background and calls `wait-for-docker.sh` there, so a slow Docker Desktop delays only that service.
+
+**Reference implementation:** [`kafka-streams-learning/scripts/wsl_bootstrap.sh`](https://github.com/ddeer1109/kafka-streams-learning) — `bot`, `pipeline` and `digest` subcommands, each wrapped in its own hook. Only `pipeline` waits for Docker; the voice bot and the digest start as soon as the vault is mounted.
 
 ### Why this split?
 
 The mount, the docker wait, and the lock'd background pattern are **WSL-generic** — every WSL pipeline project will need them. Project-specific orchestration (which `docker-compose` to start, which Python script to run for post-tasks) is **per-project**. Keeping them separate means a new project gets the boot story for free and only writes the small project-specific glue.
+
+The first version ran one project script that waited for Docker before doing anything else, so services that never touch Docker (a sync job, a local web page) did not start when Docker Desktop was slow or off. One hook per service, each waiting only for what it needs, removes that coupling.
 
 ### Common failure modes
 
@@ -152,6 +157,7 @@ The mount, the docker wait, and the lock'd background pattern are **WSL-generic*
 |---|---|---|
 | Sudo password prompt on every shell open | fstab entry missing or syntax error | Apply `fstab-pcloud.recipe.md` and run `sudo mount -a` |
 | Bootstrap fires but hangs invisibly | Sudo prompt in a hidden (server-side) shell | Always pair this snippet with fstab — keeps the mount fast and visible-prompt-free |
+| A service starts only after Docker is up, though it doesn't use Docker | It waits inside a hook that also waits for Docker | Give it its own hook; only the Docker-dependent hook calls `wait-for-docker.sh`, in the background |
 | Lock file persists across `wsl --shutdown` | `/tmp` is ext4 (not tmpfs) on this WSL | Snippet's stale-lock detection (mtime vs `/proc/1`) handles this automatically |
 
 ### VS Code Extensions
